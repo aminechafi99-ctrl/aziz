@@ -1,0 +1,994 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'aminechafi99@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp;
+    }
+
+    function isValidPackTier(val) {
+      return val is string && val in ['consultation', 'pack1', 'pack2', 'pack3', 'rp_plus_carriere'];
+    }
+
+    function isValidImmigrationTrack(val) {
+      return val is string && val in ['carriere_seule', 'entree_express', 'pnp_provincial', 'deja_au_canada'];
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val in ['CAD', 'USD', 'EUR'];
+    }
+
+    function isValidPaymentStatus(val) {
+      return val is string && val in ['pending', 'succeeded', 'failed', 'refunded'];
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 160 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'role', 'country', 'targetRole',
+        'targetSalary', 'packTier', 'immigrationTrack', 'crsScore',
+        'readinessPercent', 'coachNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'role', 'country', 'targetRole',
+        'targetSalary', 'packTier', 'immigrationTrack', 'crsScore',
+        'readinessPercent', 'coachNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+      data.role is string && data.role in ['client', 'admin'] &&
+      data.country is string && data.country.size() <= 60 &&
+      data.targetRole is string && data.targetRole.size() <= 120 &&
+      data.targetSalary is string && data.targetSalary.size() <= 40 &&
+      isValidPackTier(data.packTier) &&
+      isValidImmigrationTrack(data.immigrationTrack) &&
+      data.crsScore is number && data.crsScore >= 0 && data.crsScore <= 1200 &&
+      data.readinessPercent is number && data.readinessPercent >= 0 && data.readinessPercent <= 100 &&
+      data.coachNotes is string && data.coachNotes.size() <= 2000 &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomer(data, customerId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'fullName', 'country', 'accountStatus',
+        'totalPurchases', 'totalSpentCad', 'purchasedProductIds',
+        'consultationCount', 'registeredAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'fullName', 'country', 'accountStatus',
+        'totalPurchases', 'totalSpentCad', 'purchasedProductIds',
+        'consultationCount', 'registeredAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == customerId &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+      data.country is string && data.country.size() <= 60 &&
+      data.accountStatus is string && data.accountStatus in ['active', 'suspended'] &&
+      data.totalPurchases is number && data.totalPurchases >= 0 && data.totalPurchases <= 1000 &&
+      data.totalSpentCad is number && data.totalSpentCad >= 0 && data.totalSpentCad <= 1000000 &&
+      data.purchasedProductIds is list && data.purchasedProductIds.size() <= 20 &&
+      data.consultationCount is number && data.consultationCount >= 0 && data.consultationCount <= 1000 &&
+      isValidTimestamp(data.registeredAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+        'id', 'slug', 'name', 'description', 'priceCad', 'currency',
+        'stripeProductId', 'stripePriceId', 'accessUrl', 'bookingUrl',
+        'isActive', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'slug', 'name', 'description', 'priceCad', 'currency',
+        'stripeProductId', 'stripePriceId', 'accessUrl', 'bookingUrl',
+        'isActive', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == productId &&
+      data.slug is string && data.slug in ['masterclass', 'workshop', 'consultation'] &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+      data.description is string && data.description.size() <= 1000 &&
+      data.priceCad is number && data.priceCad >= 0 && data.priceCad <= 10000 &&
+      isValidCurrency(data.currency) &&
+      data.stripeProductId is string && data.stripeProductId.size() <= 120 &&
+      data.stripePriceId is string && data.stripePriceId.size() <= 120 &&
+      data.accessUrl is string && data.accessUrl.size() <= 300 &&
+      data.bookingUrl is string && data.bookingUrl.size() <= 300 &&
+      data.isActive is bool &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+        'id', 'orderReference', 'clientId', 'customerName', 'customerEmail',
+        'productId', 'productName', 'amountCad', 'currency',
+        'status', 'paymentStatus', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'orderReference', 'clientId', 'customerName', 'customerEmail',
+        'productId', 'productName', 'amountCad', 'currency',
+        'status', 'paymentStatus', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == orderId &&
+      data.orderReference is string && data.orderReference.size() >= 4 && data.orderReference.size() <= 64 &&
+      isValidId(data.clientId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
+      data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 64 &&
+      data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 160 &&
+      data.amountCad is number && data.amountCad >= 0 && data.amountCad <= 20000 &&
+      isValidCurrency(data.currency) &&
+      data.status is string && data.status in ['pending', 'paid', 'failed', 'refunded', 'cancelled'] &&
+      isValidPaymentStatus(data.paymentStatus) &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data, paymentId) {
+      return data.keys().hasAll([
+        'id', 'orderId', 'clientId', 'customerName', 'customerEmail',
+        'productId', 'productName', 'amountCad', 'currency', 'paymentProvider',
+        'stripePaymentId', 'stripeSessionId', 'paymentStatus', 'refundStatus',
+        'receiptUrl', 'failureReason', 'paidAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'orderId', 'clientId', 'customerName', 'customerEmail',
+        'productId', 'productName', 'amountCad', 'currency', 'paymentProvider',
+        'stripePaymentId', 'stripeSessionId', 'paymentStatus', 'refundStatus',
+        'receiptUrl', 'failureReason', 'paidAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == paymentId &&
+      isValidId(data.orderId) &&
+      isValidId(data.clientId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
+      data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 64 &&
+      data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 160 &&
+      data.amountCad is number && data.amountCad >= 0 && data.amountCad <= 20000 &&
+      isValidCurrency(data.currency) &&
+      data.paymentProvider is string && data.paymentProvider in ['stripe', 'interac', 'calendar'] &&
+      data.stripePaymentId is string && data.stripePaymentId.size() <= 140 &&
+      data.stripeSessionId is string && data.stripeSessionId.size() <= 160 &&
+      isValidPaymentStatus(data.paymentStatus) &&
+      data.refundStatus is string && data.refundStatus in ['none', 'partial', 'refunded'] &&
+      data.receiptUrl is string && data.receiptUrl.size() <= 300 &&
+      data.failureReason is string && data.failureReason.size() <= 300 &&
+      data.paidAt is string && data.paidAt.size() <= 80 &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentEvent(data, eventId) {
+      return data.keys().hasAll([
+        'id', 'paymentId', 'orderId', 'clientId', 'stripeEventId',
+        'eventType', 'paymentStatus', 'signatureVerified', 'rawSummary', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'paymentId', 'orderId', 'clientId', 'stripeEventId',
+        'eventType', 'paymentStatus', 'signatureVerified', 'rawSummary', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == eventId &&
+      isValidId(data.paymentId) &&
+      isValidId(data.orderId) &&
+      isValidId(data.clientId) &&
+      data.stripeEventId is string && data.stripeEventId.size() >= 1 && data.stripeEventId.size() <= 140 &&
+      data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 80 &&
+      isValidPaymentStatus(data.paymentStatus) &&
+      data.signatureVerified is bool &&
+      data.rawSummary is string && data.rawSummary.size() <= 500 &&
+      isValidTimestamp(data.createdAt);
+    }
+
+    function isValidEntitlement(data, entitlementId) {
+      return data.keys().hasAll([
+        'id', 'clientId', 'productId', 'productName', 'orderId',
+        'paymentId', 'active', 'accessUrl', 'resourcesNote',
+        'grantedAt', 'revokedAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'clientId', 'productId', 'productName', 'orderId',
+        'paymentId', 'active', 'accessUrl', 'resourcesNote',
+        'grantedAt', 'revokedAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == entitlementId &&
+      isValidId(data.clientId) &&
+      data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 64 &&
+      data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 160 &&
+      isValidId(data.orderId) &&
+      isValidId(data.paymentId) &&
+      data.active is bool &&
+      data.accessUrl is string && data.accessUrl.size() <= 300 &&
+      data.resourcesNote is string && data.resourcesNote.size() <= 600 &&
+      data.grantedAt is string && data.grantedAt.size() <= 80 &&
+      data.revokedAt is string && data.revokedAt.size() <= 80 &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmailLog(data, emailId) {
+      return data.keys().hasAll([
+        'id', 'clientId', 'recipientName', 'recipientEmail', 'subject',
+        'emailType', 'relatedTransactionId', 'productName', 'bodyPreview',
+        'deliveryStatus', 'providerMessageId', 'errorDetails', 'retryCount',
+        'sentAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'clientId', 'recipientName', 'recipientEmail', 'subject',
+        'emailType', 'relatedTransactionId', 'productName', 'bodyPreview',
+        'deliveryStatus', 'providerMessageId', 'errorDetails', 'retryCount',
+        'sentAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == emailId &&
+      isValidId(data.clientId) &&
+      data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120 &&
+      data.recipientEmail is string && data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 160 &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+      data.emailType is string && data.emailType in [
+        'thank_you', 'order_confirmation', 'payment_receipt', 'masterclass_access',
+        'workshop_access', 'consultation_confirmation'
+      ] &&
+      data.relatedTransactionId is string && data.relatedTransactionId.size() <= 128 &&
+      data.productName is string && data.productName.size() <= 160 &&
+      data.bodyPreview is string && data.bodyPreview.size() <= 2000 &&
+      data.deliveryStatus is string && data.deliveryStatus in [
+        'pending', 'sent', 'delivered', 'bounced', 'opened', 'clicked', 'failed', 'retried'
+      ] &&
+      data.providerMessageId is string && data.providerMessageId.size() <= 140 &&
+      data.errorDetails is string && data.errorDetails.size() <= 500 &&
+      data.retryCount is number && data.retryCount >= 0 && data.retryCount <= 50 &&
+      isValidTimestamp(data.sentAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmailEvent(data, eventId) {
+      return data.keys().hasAll([
+        'id', 'emailLogId', 'clientId', 'providerMessageId',
+        'eventType', 'webhookVerified', 'eventDetail', 'occurredAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'emailLogId', 'clientId', 'providerMessageId',
+        'eventType', 'webhookVerified', 'eventDetail', 'occurredAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == eventId &&
+      isValidId(data.emailLogId) &&
+      isValidId(data.clientId) &&
+      data.providerMessageId is string && data.providerMessageId.size() <= 140 &&
+      data.eventType is string && data.eventType in [
+        'sent', 'delivered', 'bounced', 'opened', 'clicked', 'failed'
+      ] &&
+      data.webhookVerified is bool &&
+      data.eventDetail is string && data.eventDetail.size() <= 300 &&
+      isValidTimestamp(data.occurredAt);
+    }
+
+    function isValidConsultation(data, consultationId) {
+      return data.keys().hasAll([
+        'id', 'clientId', 'customerName', 'customerEmail', 'orderId',
+        'paymentId', 'bookingDate', 'consultationDate', 'paymentStatus',
+        'bookingStatus', 'meetingLink', 'instructions', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'clientId', 'customerName', 'customerEmail', 'orderId',
+        'paymentId', 'bookingDate', 'consultationDate', 'paymentStatus',
+        'bookingStatus', 'meetingLink', 'instructions', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == consultationId &&
+      isValidId(data.clientId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+      data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
+      isValidId(data.orderId) &&
+      isValidId(data.paymentId) &&
+      data.bookingDate is string && data.bookingDate.size() <= 80 &&
+      data.consultationDate is string && data.consultationDate.size() <= 120 &&
+      isValidPaymentStatus(data.paymentStatus) &&
+      data.bookingStatus is string && data.bookingStatus in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+      data.meetingLink is string && data.meetingLink.size() <= 300 &&
+      data.instructions is string && data.instructions.size() <= 600 &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+        'id', 'actorUid', 'actorEmail', 'actorRole', 'action',
+        'targetCollection', 'targetId', 'summary', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'actorUid', 'actorEmail', 'actorRole', 'action',
+        'targetCollection', 'targetId', 'summary', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == logId &&
+      isValidId(data.actorUid) &&
+      data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+      data.actorRole is string && data.actorRole in ['admin', 'client', 'system'] &&
+      data.action is string && data.action.size() >= 2 && data.action.size() <= 100 &&
+      data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 64 &&
+      data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+      data.summary is string && data.summary.size() <= 400 &&
+      isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminNotification(data, notifId) {
+      return data.keys().hasAll([
+        'id', 'type', 'title', 'message', 'relatedUserId',
+        'relatedEntityId', 'isRead', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'type', 'title', 'message', 'relatedUserId',
+        'relatedEntityId', 'isRead', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == notifId &&
+      data.type is string && data.type in [
+        'payment_succeeded', 'customer_registered', 'email_failed',
+        'refund_occurred', 'consultation_booked'
+      ] &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+      data.message is string && data.message.size() <= 400 &&
+      data.relatedUserId is string && data.relatedUserId.size() <= 128 &&
+      data.relatedEntityId is string && data.relatedEntityId.size() <= 128 &&
+      data.isRead is bool &&
+      isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'clientId', 'clientName', 'clientEmail', 'country', 'type',
+        'projectScope', 'paymentMethod', 'amountCad', 'scheduledSlot',
+        'packInterest', 'status', 'meetLink', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clientId', 'clientName', 'clientEmail', 'country', 'type',
+        'projectScope', 'paymentMethod', 'amountCad', 'scheduledSlot',
+        'packInterest', 'status', 'meetLink', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.clientId) &&
+      data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120 &&
+      data.clientEmail is string && data.clientEmail.size() >= 3 && data.clientEmail.size() <= 160 &&
+      data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
+      data.type is string && data.type in ['consultation', 'masterclass', 'workshop_waitlist'] &&
+      data.projectScope is string && data.projectScope in ['carriere', 'rp_carriere', 'masterclass', 'workshop'] &&
+      data.paymentMethod is string && data.paymentMethod in ['card', 'interac', 'calendar', 'stripe', 'waitlist'] &&
+      data.amountCad is number && data.amountCad >= 0 && data.amountCad <= 10000 &&
+      data.scheduledSlot is string && data.scheduledSlot.size() <= 120 &&
+      data.packInterest is string && data.packInterest.size() <= 120 &&
+      data.status is string && data.status in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+      data.meetLink is string && data.meetLink.size() <= 300 &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJobApplication(data) {
+      return data.keys().hasAll([
+        'clientId', 'company', 'roleTitle', 'province', 'channel',
+        'salaryRange', 'stage', 'atsScore', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clientId', 'company', 'roleTitle', 'province', 'channel',
+        'salaryRange', 'stage', 'atsScore', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.clientId) &&
+      data.company is string && data.company.size() >= 1 && data.company.size() <= 100 &&
+      data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 120 &&
+      data.province is string && data.province.size() >= 2 && data.province.size() <= 60 &&
+      data.channel is string && data.channel in ['ats_direct', 'marche_cache', 'linkedin_decideur', 'reference'] &&
+      data.salaryRange is string && data.salaryRange.size() <= 60 &&
+      data.stage is string && data.stage in [
+        'cible', 'cv_ats_envoye', 'entretien_rh', 'entretien_final',
+        'offre_recue', 'signe', 'cloture'
+      ] &&
+      data.atsScore is number && data.atsScore >= 0 && data.atsScore <= 100 &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoachingSession(data) {
+      return data.keys().hasAll([
+        'clientId', 'clientName', 'title', 'packCode', 'scheduledAt',
+        'meetLink', 'status', 'actionItems', 'clientPrepDone', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clientId', 'clientName', 'title', 'packCode', 'scheduledAt',
+        'meetLink', 'status', 'actionItems', 'clientPrepDone', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.clientId) &&
+      data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+      isValidPackTier(data.packCode) &&
+      data.scheduledAt is string && data.scheduledAt.size() >= 2 && data.scheduledAt.size() <= 80 &&
+      data.meetLink is string && data.meetLink.size() <= 300 &&
+      data.status is string && data.status in ['scheduled', 'completed', 'cancelled'] &&
+      data.actionItems is string && data.actionItems.size() <= 1500 &&
+      data.clientPrepDone is bool &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFrameworkWorkbook(data, userId) {
+      return data.keys().hasAll([
+        'clientId', 'targetRoleProfile', 'transferableSkills',
+        'skillsGapAssessment', 'careerRoadmap', 'positioningStatement',
+        'existingScore', 'gapClosedScore', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clientId', 'targetRoleProfile', 'transferableSkills',
+        'skillsGapAssessment', 'careerRoadmap', 'positioningStatement',
+        'existingScore', 'gapClosedScore', 'updatedAt'
+      ]) &&
+      isValidId(data.clientId) &&
+      data.clientId == userId &&
+      data.targetRoleProfile is string && data.targetRoleProfile.size() <= 1500 &&
+      data.transferableSkills is string && data.transferableSkills.size() <= 1500 &&
+      data.skillsGapAssessment is string && data.skillsGapAssessment.size() <= 1500 &&
+      data.careerRoadmap is string && data.careerRoadmap.size() <= 1500 &&
+      data.positioningStatement is string && data.positioningStatement.size() <= 1500 &&
+      data.existingScore is number && data.existingScore >= 0 && data.existingScore <= 100 &&
+      data.gapClosedScore is number && data.gapClosedScore >= 0 && data.gapClosedScore <= 100 &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+        'masterclassDateLabel', 'masterclassPriceCad', 'masterclassSeatsLeft',
+        'workshopStatus', 'workshopPriceCad', 'workshopStripeUrl',
+        'consultationPriceCad', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'masterclassDateLabel', 'masterclassPriceCad', 'masterclassSeatsLeft',
+        'workshopStatus', 'workshopPriceCad', 'workshopStripeUrl',
+        'consultationPriceCad', 'updatedAt'
+      ]) &&
+      data.masterclassDateLabel is string && data.masterclassDateLabel.size() >= 3 && data.masterclassDateLabel.size() <= 120 &&
+      data.masterclassPriceCad is number && data.masterclassPriceCad >= 0 && data.masterclassPriceCad <= 2000 &&
+      data.masterclassSeatsLeft is number && data.masterclassSeatsLeft >= 0 && data.masterclassSeatsLeft <= 500 &&
+      data.workshopStatus is string && data.workshopStatus in ['open', 'closed'] &&
+      data.workshopPriceCad is number && data.workshopPriceCad >= 0 && data.workshopPriceCad <= 5000 &&
+      data.workshopStripeUrl is string && data.workshopStripeUrl.size() <= 300 &&
+      data.consultationPriceCad is number && data.consultationPriceCad >= 0 && data.consultationPriceCad <= 2000 &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. Collection Rules
+
+    // Trusted Admin Registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Private Client & Admin Profiles (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().role == 'client' &&
+            incoming().packTier == 'consultation' &&
+            incoming().coachNotes == ''
+          )
+        );
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'country', 'targetRole', 'targetSalary',
+            'packTier', 'immigrationTrack', 'crsScore', 'readinessPercent',
+            'coachNotes', 'role', 'updatedAt'
+          ])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'country', 'targetRole', 'targetSalary',
+            'immigrationTrack', 'crsScore', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Customer CRM & Spending Summary
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (isOwner(customerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId) &&
+        isValidCustomer(incoming(), customerId) &&
+        incoming().registeredAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(customerId) &&
+            incoming().accountStatus == 'active' &&
+            incoming().totalPurchases == 0 &&
+            incoming().totalSpentCad == 0 &&
+            incoming().purchasedProductIds.size() == 0 &&
+            incoming().consultationCount == 0
+          )
+        );
+      allow update: if isValidId(customerId) &&
+        isValidCustomer(incoming(), customerId) &&
+        incoming().uid == existing().uid &&
+        incoming().registeredAt == existing().registeredAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'fullName', 'country', 'accountStatus',
+            'totalPurchases', 'totalSpentCad', 'purchasedProductIds',
+            'consultationCount', 'updatedAt'
+          ])) ||
+          (isOwner(customerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'country', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    // Commercial Product Catalog (Admin-only so Stripe IDs and private accessUrl stay hidden)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(productId) &&
+        isValidProduct(incoming(), productId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(productId) &&
+        isValidProduct(incoming(), productId) &&
+        incoming().id == existing().id &&
+        incoming().slug == existing().slug &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'priceCad', 'currency',
+          'stripeProductId', 'stripePriceId', 'accessUrl',
+          'bookingUrl', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Customer Orders (Strict Pending-Only Client Create; Admin/Server-Verified Confirmation)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().clientId == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().paymentStatus == 'pending'
+          )
+        );
+      allow update: if isValidId(orderId) &&
+        isAdmin() &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().id == existing().id &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'paymentStatus', 'amountCad', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Financial Payments Ledger (Immutable delete; Client cannot spoof succeeded/refunded)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(paymentId) &&
+        isVerifiedUser() &&
+        isValidPayment(incoming(), paymentId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().clientId == request.auth.uid &&
+            incoming().paymentStatus == 'pending' &&
+            incoming().refundStatus == 'none' &&
+            incoming().receiptUrl == ''
+          )
+        );
+      allow update: if isValidId(paymentId) &&
+        isAdmin() &&
+        isValidPayment(incoming(), paymentId) &&
+        incoming().id == existing().id &&
+        incoming().orderId == existing().orderId &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'paymentStatus', 'refundStatus', 'stripePaymentId', 'stripeSessionId',
+          'receiptUrl', 'failureReason', 'paidAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Payment Webhook Events (Append-only Admin)
+    match /payment_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) &&
+        isAdmin() &&
+        isValidPaymentEvent(incoming(), eventId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Content Access Entitlements (Strictly Admin-Granted upon Verified Payment)
+    match /entitlements/{entitlementId} {
+      allow get: if isValidId(entitlementId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(entitlementId) &&
+        isAdmin() &&
+        isValidEntitlement(incoming(), entitlementId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(entitlementId) &&
+        isAdmin() &&
+        isValidEntitlement(incoming(), entitlementId) &&
+        incoming().id == existing().id &&
+        incoming().clientId == existing().clientId &&
+        incoming().productId == existing().productId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'orderId', 'paymentId', 'active', 'accessUrl',
+          'resourcesNote', 'grantedAt', 'revokedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entitlementId) && isAdmin();
+    }
+
+    // Email Dispatch & Delivery Tracking Center
+    match /email_logs/{emailId} {
+      allow get: if isValidId(emailId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(emailId) &&
+        isVerifiedUser() &&
+        isValidEmailLog(incoming(), emailId) &&
+        incoming().sentAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().clientId == request.auth.uid &&
+            incoming().emailType in ['thank_you', 'order_confirmation', 'consultation_confirmation'] &&
+            incoming().deliveryStatus in ['pending', 'sent', 'failed'] &&
+            incoming().retryCount == 0
+          )
+        );
+      allow update: if isValidId(emailId) &&
+        isAdmin() &&
+        isValidEmailLog(incoming(), emailId) &&
+        incoming().id == existing().id &&
+        incoming().clientId == existing().clientId &&
+        incoming().sentAt == existing().sentAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'deliveryStatus', 'providerMessageId', 'errorDetails',
+          'retryCount', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Verified Email Provider Webhook Events (Append-only Admin)
+    match /email_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) &&
+        isAdmin() &&
+        isValidEmailEvent(incoming(), eventId) &&
+        incoming().occurredAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Consultations Lifecycle Tracking
+    match /consultations/{consultationId} {
+      allow get: if isValidId(consultationId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(consultationId) &&
+        isVerifiedUser() &&
+        isValidConsultation(incoming(), consultationId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().clientId == request.auth.uid &&
+            incoming().paymentStatus == 'pending' &&
+            incoming().bookingStatus == 'pending' &&
+            incoming().meetingLink == ''
+          )
+        );
+      allow update: if isValidId(consultationId) &&
+        isAdmin() &&
+        isValidConsultation(incoming(), consultationId) &&
+        incoming().id == existing().id &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'consultationDate', 'paymentStatus', 'bookingStatus',
+          'meetingLink', 'instructions', 'updatedAt'
+        ]);
+      allow delete: if isValidId(consultationId) && isAdmin();
+    }
+
+    // Immutable Security & Operational Audit Trail
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isValidAuditLog(incoming(), logId) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            isVerifiedUser() &&
+            incoming().actorUid == request.auth.uid &&
+            incoming().actorRole == 'client'
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Admin Notifications Center
+    match /admin_notifications/{notifId} {
+      allow get: if isValidId(notifId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(notifId) &&
+        isValidAdminNotification(incoming(), notifId) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            isVerifiedUser() &&
+            incoming().relatedUserId == request.auth.uid &&
+            incoming().type in ['customer_registered', 'consultation_booked'] &&
+            incoming().isRead == false
+          )
+        );
+      allow update: if isValidId(notifId) &&
+        isAdmin() &&
+        isValidAdminNotification(incoming(), notifId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Bookings (Consultations, Masterclass, Workshop Waitlist)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(bookingId) &&
+        isVerifiedUser() &&
+        isValidBooking(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().clientId == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().meetLink == ''
+          )
+        );
+      allow update: if isValidId(bookingId) &&
+        isVerifiedUser() &&
+        isValidBooking(incoming()) &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'meetLink', 'scheduledSlot', 'packInterest', 'amountCad', 'updatedAt'
+          ])) ||
+          (
+            existing().clientId == request.auth.uid &&
+            !(existing().status in ['completed', 'cancelled']) &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Job Applications Pipeline Tracker
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(applicationId) &&
+        isVerifiedUser() &&
+        isValidJobApplication(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || incoming().clientId == request.auth.uid
+        );
+      allow update: if isValidId(applicationId) &&
+        isVerifiedUser() &&
+        isValidJobApplication(incoming()) &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'company', 'roleTitle', 'province', 'channel', 'salaryRange',
+            'stage', 'atsScore', 'notes', 'updatedAt'
+          ])) ||
+          (
+            existing().clientId == request.auth.uid &&
+            !(existing().stage in ['signe', 'cloture']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'company', 'roleTitle', 'province', 'channel', 'salaryRange',
+              'stage', 'atsScore', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(applicationId) && isVerifiedUser() && (
+        existing().clientId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // Coaching Sessions (Admin creates & schedules; Client views & toggles prepDone)
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAdmin() || (isVerifiedUser() && existing().clientId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(sessionId) &&
+        isValidCoachingSession(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(sessionId) &&
+        isVerifiedUser() &&
+        isValidCoachingSession(incoming()) &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'packCode', 'scheduledAt', 'meetLink', 'status',
+            'actionItems', 'clientPrepDone', 'updatedAt'
+          ])) ||
+          (
+            existing().clientId == request.auth.uid &&
+            existing().status == 'scheduled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['clientPrepDone', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    // 60% to Market-Ready Framework Workbook (keyed by client UID)
+    match /frameworks/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidFrameworkWorkbook(incoming(), userId) &&
+        incoming().updatedAt == request.time &&
+        (isOwner(userId) || isAdmin());
+      allow update: if isValidId(userId) &&
+        isValidFrameworkWorkbook(incoming(), userId) &&
+        incoming().clientId == existing().clientId &&
+        incoming().updatedAt == request.time &&
+        (isOwner(userId) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'targetRoleProfile', 'transferableSkills', 'skillsGapAssessment',
+          'careerRoadmap', 'positioningStatement', 'existingScore',
+          'gapClosedScore', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Live Public SaaS Program Settings (Masterclass / Workshop config)
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'programs';
+      allow list: if false;
+      allow create: if isValidId(settingId) &&
+        settingId == 'programs' &&
+        isValidPlatformSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(settingId) &&
+        settingId == 'programs' &&
+        isValidPlatformSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'masterclassDateLabel', 'masterclassPriceCad', 'masterclassSeatsLeft',
+          'workshopStatus', 'workshopPriceCad', 'workshopStripeUrl',
+          'consultationPriceCad', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

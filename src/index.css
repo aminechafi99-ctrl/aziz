@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-editorial: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --color-ink: #0D171A;
+  --color-ink-soft: #142126;
+  --color-porcelain: #FAFAF8;
+  --color-stone: #F2F3F5;
+  --color-hairline: #E2E5E9;
+  --color-cobalt: #1D4ED8;
+  --color-cobalt-hover: #1E40AF;
+  --color-cobalt-light: #93C5FD;
+  --color-emerald-maple: #0F766E;
+  --color-emerald-bright: #5EEAD4;
+  --color-body-text: #3F4A50;
+  --color-muted-text: #5C676E;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #FAFAF8;
+    color: #0D171A;
+    font-size: 14px;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #FAFAF8;
+    color: #0D171A;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Enforce tabular numeric alignment cleanly without a 3rd monospace font */
+  .font-mono {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1D4ED8;
+    outline-offset: 2px;
+  }
+
+  /* Native top-layer modal containment */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(13, 23, 26, 0.62);
+    backdrop-filter: blur(6px);
+  }
+}
+
+/* Accessible keyboard skip link */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  background: #0D171A;
+  color: #FAFAF8;
+  font-size: 0.785rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 10px 28px -8px rgba(13, 23, 26, 0.4);
+}
+
+.skip-link:focus {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  outline: 2px solid #1D4ED8;
+  outline-offset: 2px;
+}
+
+/* Architectural hairline background patterns */
+.mercury-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(13, 23, 26, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 23, 26, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.mercury-dark-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Single elevated workbench shadows */
+.mercury-shadow {
+  box-shadow:
+    0 1px 2px rgba(13, 23, 26, 0.05),
+    0 12px 32px -14px rgba(13, 23, 26, 0.14);
+}
+
+.mercury-subtle-shadow {
+  box-shadow:
+    0 1px 2px rgba(13, 23, 26, 0.04),
+    0 4px 14px -6px rgba(13, 23, 26, 0.08);
+}
+
+.mercury-pill-shadow {
+  box-shadow:
+    0 1px 2px rgba(13, 23, 26, 0.06),
+    0 6px 18px -6px rgba(29, 78, 216, 0.25);
+}
+
+@keyframes grid-drift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 56px 56px;
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* Opt-in continuous motion strictly when reduced motion is not requested */
+@media (prefers-reduced-motion: no-preference) {
+  .mercury-grid-animated {
+    animation: grid-drift 36s linear infinite;
+  }
+
+  .shimmer-sweep {
+    animation: shimmer-sweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+    animation: marquee-scroll 38s linear infinite;
+  }
+
+  .marquee-track:hover {
+    animation-play-state: paused;
+  }
+
+  .marquee-track[data-paused='true'] {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+    animation: none;
+  }
+}
+
+/* Custom Range Slider */
+input[type="range"].mercury-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: #E2E5E9;
+  outline: none;
+}
+
+input[type="range"].mercury-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #1D4ED8;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.38);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].mercury-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"].mercury-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #1D4ED8;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.38);
+  cursor: pointer;
+}

@@ -1,0 +1,500 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator registry entry for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated client or admin SaaS profile containing career positioning and PR strategy metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["client", "admin"] },
+        "country": { "type": "string", "maxLength": 60 },
+        "targetRole": { "type": "string", "maxLength": 120 },
+        "targetSalary": { "type": "string", "maxLength": 40 },
+        "packTier": { "type": "string", "enum": ["consultation", "pack1", "pack2", "pack3", "rp_plus_carriere"] },
+        "immigrationTrack": { "type": "string", "enum": ["carriere_seule", "entree_express", "pnp_provincial", "deja_au_canada"] },
+        "crsScore": { "type": "number" },
+        "readinessPercent": { "type": "number" },
+        "coachNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "email", "displayName", "role", "country", "targetRole",
+        "targetSalary", "packTier", "immigrationTrack", "crsScore",
+        "readinessPercent", "coachNotes", "createdAt", "updatedAt"
+      ]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "Registered customer commerce ledger summary for Admin CRM and purchase tracking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 60 },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "totalPurchases": { "type": "number" },
+        "totalSpentCad": { "type": "number" },
+        "purchasedProductIds": { "type": "array", "items": { "type": "string" } },
+        "consultationCount": { "type": "number" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "email", "fullName", "country", "accountStatus",
+        "totalPurchases", "totalSpentCad", "purchasedProductIds",
+        "consultationCount", "registeredAt", "updatedAt"
+      ]
+    },
+    "ProductRecord": {
+      "title": "ProductRecord",
+      "description": "Admin-managed commercial catalog product (Masterclass, Workshop, Consultation).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "enum": ["masterclass", "workshop", "consultation"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "priceCad": { "type": "number" },
+        "currency": { "type": "string", "enum": ["CAD", "USD", "EUR"] },
+        "stripeProductId": { "type": "string", "maxLength": 120 },
+        "stripePriceId": { "type": "string", "maxLength": 120 },
+        "accessUrl": { "type": "string", "maxLength": 300 },
+        "bookingUrl": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "slug", "name", "description", "priceCad", "currency",
+        "stripeProductId", "stripePriceId", "accessUrl", "bookingUrl",
+        "isActive", "updatedAt"
+      ]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Customer order record created at checkout and synchronized with payment confirmation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderReference": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "amountCad": { "type": "number" },
+        "currency": { "type": "string", "enum": ["CAD", "USD", "EUR"] },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "succeeded", "failed", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orderReference", "clientId", "customerName", "customerEmail",
+        "productId", "productName", "amountCad", "currency",
+        "status", "paymentStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Financial transaction ledger entry tied to an order and verified payment provider event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "amountCad": { "type": "number" },
+        "currency": { "type": "string", "enum": ["CAD", "USD", "EUR"] },
+        "paymentProvider": { "type": "string", "enum": ["stripe", "interac", "calendar"] },
+        "stripePaymentId": { "type": "string", "maxLength": 140 },
+        "stripeSessionId": { "type": "string", "maxLength": 160 },
+        "paymentStatus": { "type": "string", "enum": ["pending", "succeeded", "failed", "refunded"] },
+        "refundStatus": { "type": "string", "enum": ["none", "partial", "refunded"] },
+        "receiptUrl": { "type": "string", "maxLength": 300 },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "paidAt": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orderId", "clientId", "customerName", "customerEmail",
+        "productId", "productName", "amountCad", "currency", "paymentProvider",
+        "stripePaymentId", "stripeSessionId", "paymentStatus", "refundStatus",
+        "receiptUrl", "failureReason", "paidAt", "createdAt", "updatedAt"
+      ]
+    },
+    "PaymentEventRecord": {
+      "title": "PaymentEventRecord",
+      "description": "Immutable idempotent Stripe webhook event log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stripeEventId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "paymentStatus": { "type": "string", "enum": ["pending", "succeeded", "failed", "refunded"] },
+        "signatureVerified": { "type": "boolean" },
+        "rawSummary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "paymentId", "orderId", "clientId", "stripeEventId",
+        "eventType", "paymentStatus", "signatureVerified", "rawSummary", "createdAt"
+      ]
+    },
+    "EntitlementRecord": {
+      "title": "EntitlementRecord",
+      "description": "Product access entitlement granted strictly upon confirmed payment and revoked on refund.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "accessUrl": { "type": "string", "maxLength": 300 },
+        "resourcesNote": { "type": "string", "maxLength": 600 },
+        "grantedAt": { "type": "string", "maxLength": 80 },
+        "revokedAt": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "clientId", "productId", "productName", "orderId",
+        "paymentId", "active", "accessUrl", "resourcesNote",
+        "grantedAt", "revokedAt", "updatedAt"
+      ]
+    },
+    "EmailLogRecord": {
+      "title": "EmailLogRecord",
+      "description": "Email dispatch and delivery state record synchronized with verified email provider webhooks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "emailType": {
+          "type": "string",
+          "enum": ["thank_you", "payment_receipt", "masterclass_access", "workshop_access", "consultation_confirmation"]
+        },
+        "relatedTransactionId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "bodyPreview": { "type": "string", "maxLength": 2000 },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["pending", "sent", "delivered", "bounced", "opened", "clicked", "failed", "retried"]
+        },
+        "providerMessageId": { "type": "string", "maxLength": 140 },
+        "errorDetails": { "type": "string", "maxLength": 500 },
+        "retryCount": { "type": "number" },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "clientId", "recipientName", "recipientEmail", "subject",
+        "emailType", "relatedTransactionId", "productName", "bodyPreview",
+        "deliveryStatus", "providerMessageId", "errorDetails", "retryCount",
+        "sentAt", "updatedAt"
+      ]
+    },
+    "EmailEventRecord": {
+      "title": "EmailEventRecord",
+      "description": "Immutable verified email webhook event (delivered, bounced, opened, clicked).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emailLogId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "providerMessageId": { "type": "string", "maxLength": 140 },
+        "eventType": { "type": "string", "enum": ["sent", "delivered", "bounced", "opened", "clicked", "failed"] },
+        "webhookVerified": { "type": "boolean" },
+        "eventDetail": { "type": "string", "maxLength": 300 },
+        "occurredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "emailLogId", "clientId", "providerMessageId",
+        "eventType", "webhookVerified", "eventDetail", "occurredAt"
+      ]
+    },
+    "ConsultationRecord": {
+      "title": "ConsultationRecord",
+      "description": "1-on-1 paid consultation lifecycle, meeting link, and appointment coordination.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookingDate": { "type": "string", "maxLength": 80 },
+        "consultationDate": { "type": "string", "maxLength": 120 },
+        "paymentStatus": { "type": "string", "enum": ["pending", "succeeded", "failed", "refunded"] },
+        "bookingStatus": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"] },
+        "meetingLink": { "type": "string", "maxLength": 300 },
+        "instructions": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "clientId", "customerName", "customerEmail", "orderId",
+        "paymentId", "bookingDate", "consultationDate", "paymentStatus",
+        "bookingStatus", "meetingLink", "instructions", "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLogRecord": {
+      "title": "AuditLogRecord",
+      "description": "Immutable security and operational audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["admin", "client", "system"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "actorUid", "actorEmail", "actorRole", "action",
+        "targetCollection", "targetId", "summary", "createdAt"
+      ]
+    },
+    "AdminNotificationRecord": {
+      "title": "AdminNotificationRecord",
+      "description": "Persistent real-time notifications for Aziz Chafi Admin Console.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": ["payment_succeeded", "customer_registered", "email_failed", "refund_occurred", "consultation_booked"]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 400 },
+        "relatedUserId": { "type": "string", "maxLength": 128 },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "type", "title", "message", "relatedUserId",
+        "relatedEntityId", "isRead", "createdAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Consultation, Masterclass seat reservation, or Workshop waitlist registration.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "clientEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["consultation", "masterclass", "workshop_waitlist"] },
+        "projectScope": { "type": "string", "enum": ["carriere", "rp_carriere", "masterclass", "workshop"] },
+        "paymentMethod": { "type": "string", "enum": ["card", "interac", "calendar", "stripe", "waitlist"] },
+        "amountCad": { "type": "number" },
+        "scheduledSlot": { "type": "string", "maxLength": 120 },
+        "packInterest": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"] },
+        "meetLink": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId", "clientName", "clientEmail", "country", "type",
+        "projectScope", "paymentMethod", "amountCad", "scheduledSlot",
+        "packInterest", "status", "meetLink", "createdAt", "updatedAt"
+      ]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Client Canadian job application and hidden-market pipeline entry.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "company": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "province": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "channel": { "type": "string", "enum": ["ats_direct", "marche_cache", "linkedin_decideur", "reference"] },
+        "salaryRange": { "type": "string", "maxLength": 60 },
+        "stage": {
+          "type": "string",
+          "enum": ["cible", "cv_ats_envoye", "entretien_rh", "entretien_final", "offre_recue", "signe", "cloture"]
+        },
+        "atsScore": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId", "company", "roleTitle", "province", "channel",
+        "salaryRange", "stage", "atsScore", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "CoachingSession": {
+      "title": "CoachingSession",
+      "description": "1-on-1 coaching session scheduled by an admin for a client with Meet link and action items.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "packCode": { "type": "string", "enum": ["consultation", "pack1", "pack2", "pack3", "rp_plus_carriere"] },
+        "scheduledAt": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "meetLink": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "actionItems": { "type": "string", "maxLength": 1500 },
+        "clientPrepDone": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId", "clientName", "title", "packCode", "scheduledAt",
+        "meetLink", "status", "actionItems", "clientPrepDone", "createdAt", "updatedAt"
+      ]
+    },
+    "FrameworkWorkbook": {
+      "title": "FrameworkWorkbook",
+      "description": "Client persistent workbook for the 60% to Market-Ready method and 5 professional frameworks.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetRoleProfile": { "type": "string", "maxLength": 1500 },
+        "transferableSkills": { "type": "string", "maxLength": 1500 },
+        "skillsGapAssessment": { "type": "string", "maxLength": 1500 },
+        "careerRoadmap": { "type": "string", "maxLength": 1500 },
+        "positioningStatement": { "type": "string", "maxLength": 1500 },
+        "existingScore": { "type": "number" },
+        "gapClosedScore": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId", "targetRoleProfile", "transferableSkills",
+        "skillsGapAssessment", "careerRoadmap", "positioningStatement",
+        "existingScore", "gapClosedScore", "updatedAt"
+      ]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Publicly readable SaaS program settings managed exclusively by administrators.",
+      "type": "object",
+      "properties": {
+        "masterclassDateLabel": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "masterclassPriceCad": { "type": "number" },
+        "masterclassSeatsLeft": { "type": "number" },
+        "workshopStatus": { "type": "string", "enum": ["open", "closed"] },
+        "workshopPriceCad": { "type": "number" },
+        "workshopStripeUrl": { "type": "string", "maxLength": 300 },
+        "consultationPriceCad": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "masterclassDateLabel", "masterclassPriceCad", "masterclassSeatsLeft",
+        "workshopStatus", "workshopPriceCad", "workshopStripeUrl",
+        "consultationPriceCad", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin lookup table for role-based access control."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private client and admin profiles isolated by owner UID or admin."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "Registered customer commerce profile and aggregated spending metrics."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductRecord" },
+      "description": "Admin-only commercial product catalog including Stripe IDs and private access URLs."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Customer orders isolated per client UID or admin."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Financial transactions ledger isolated per client UID or admin."
+    },
+    "/payment_events/{eventId}": {
+      "schema": { "$ref": "#/entities/PaymentEventRecord" },
+      "description": "Immutable Stripe webhook event log accessible only to admins."
+    },
+    "/entitlements/{entitlementId}": {
+      "schema": { "$ref": "#/entities/EntitlementRecord" },
+      "description": "Confirmed-payment content access entitlements."
+    },
+    "/email_logs/{emailId}": {
+      "schema": { "$ref": "#/entities/EmailLogRecord" },
+      "description": "Email tracking logs and delivery statuses."
+    },
+    "/email_events/{eventId}": {
+      "schema": { "$ref": "#/entities/EmailEventRecord" },
+      "description": "Immutable verified email provider webhook events."
+    },
+    "/consultations/{consultationId}": {
+      "schema": { "$ref": "#/entities/ConsultationRecord" },
+      "description": "Customer 1-on-1 consultations, meeting links, and booking instructions."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Immutable security and operation audit trail."
+    },
+    "/admin_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotificationRecord" },
+      "description": "Admin dashboard real-time notifications."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Consultations, Masterclass reservations, and Workshop waitlist records."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "Client Canadian job application and hidden-market pipeline entries."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CoachingSession" },
+      "description": "Scheduled 1-on-1 coaching sessions with Google Meet links and action plans."
+    },
+    "/frameworks/{userId}": {
+      "schema": { "$ref": "#/entities/FrameworkWorkbook" },
+      "description": "Client 60% to Market-Ready framework workbook keyed by owner UID."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Live SaaS program configuration (Masterclass schedule/seats, Workshop open/closed status)."
+    }
+  }
+}
